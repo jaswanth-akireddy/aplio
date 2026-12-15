@@ -19,6 +19,7 @@
     --applied: #24508f; --applied-bg: #e2eaf6; --interviewing: #6b3fa0; --interviewing-bg: #eee6f7;
     --offer: #0e7a3a; --offer-bg: #d9f2e2; --rejected: #8d3a32; --rejected-bg: #f5e3e0;
     --needs_info: #b4541a; --needs_info-bg: #fbe9dc; --archived: #6b6a64; --archived-bg: #ecebe6;
+    --generating: #0f6a73; --generating-bg: #dcefef;
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -28,6 +29,7 @@
       --applied: #8db4ec; --applied-bg: #1e2b40; --interviewing: #c5a3ef; --interviewing-bg: #31264a;
       --offer: #6fdc98; --offer-bg: #17372a; --rejected: #ef9a90; --rejected-bg: #43221f;
       --needs_info: #f0a36b; --needs_info-bg: #42291a; --archived: #9a998f; --archived-bg: #2b2a26;
+      --generating: #6ccad2; --generating-bg: #183638;
     }
   }
   * { box-sizing: border-box; }
@@ -47,6 +49,10 @@
   .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   .btn.ghost { border-color: transparent; background: transparent; color: var(--muted); padding: 8px 10px; }
   .btn:disabled { opacity: .6; cursor: default; }
+  .btn.accent { border-color: var(--accent); color: var(--accent); }
+  .live::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-right: 7px; vertical-align: 1px; animation: blink 1.4s ease-in-out infinite; }
+  @keyframes blink { 50% { opacity: .2; } }
+  @media (prefers-reduced-motion: reduce) { .live::before { animation: none; } }
   .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 22px; }
   @media (max-width: 640px) { .stats { grid-template-columns: repeat(3, 1fr); } }
   .stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
@@ -111,6 +117,9 @@
   label.f input, label.f textarea { padding: 9px 11px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font-size: 14px; font-weight: 400; }
   label.f textarea { min-height: 200px; resize: vertical; }
   textarea.mono { font-family: ui-monospace, Menlo, monospace; font-size: 13px; min-height: 380px; }
+  label.chk { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; cursor: pointer; }
+  label.chk input { margin: 3px 0 0; accent-color: var(--accent); }
+  label.chk .h { color: var(--muted); }
   .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   @media (max-width: 560px) { .row2 { grid-template-columns: 1fr; } }
   .x { background: none; border: 0; font-size: 22px; color: var(--muted); cursor: pointer; line-height: 1; }
@@ -151,6 +160,7 @@
       <p class="sub" id="next-run"></p>
     </div>
     <div class="actions">
+      <button class="btn accent" id="b-gen" hidden>Generate now</button>
       <button class="btn primary" id="b-add-job">+ Add job</button>
       <button class="btn" id="b-add-co">+ Company</button>
       <button class="btn" id="b-profile">Profile</button>
@@ -170,7 +180,7 @@
     <div class="grid" id="companies"></div>
   </section>
 
-  <footer><span>Resumes are tailored at 8:37 AM and 5:37 PM IST.</span><button class="btn ghost" data-signout>Sign out</button></footer>
+  <footer><span>Resumes are tailored at 8:37 AM and 5:37 PM IST, or right away with Generate now.</span><button class="btn ghost" data-signout>Sign out</button></footer>
 </div>
 
 <!-- Job dialog (add / edit) -->
@@ -188,6 +198,7 @@
         <label class="f">Job ID <span class="h">optional</span><input name="job_ref"></label>
         <label class="f">Notes <span class="h">optional, steers emphasis</span><input name="notes" placeholder="e.g. lead with GenAI work"></label>
       </div>
+      <label class="chk"><input type="checkbox" name="gen_now" checked> <span>Generate right away <span class="h">instead of waiting for the next run</span></span></label>
     </div>
     <div class="df"><span class="msg" id="m-job"></span><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" id="s-job">Add job</button></div>
   </form>
@@ -246,16 +257,71 @@
     return `${sameDay ? "today" : "tomorrow"} at ${t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
   }
 
-  const STATUS = ["queued", "ready", "applied", "interviewing", "offer", "rejected", "needs_info", "archived"];
-  const LABEL = { queued: "Tailoring", ready: "Ready to apply", applied: "Applied", interviewing: "Interviewing", offer: "Offer", rejected: "Rejected", needs_info: "Needs info", archived: "Archived" };
+  const STATUS = ["queued", "generating", "ready", "applied", "interviewing", "offer", "rejected", "needs_info", "archived"];
+  const LABEL = { queued: "Waiting", generating: "Generating", ready: "Ready to apply", applied: "Applied", interviewing: "Interviewing", offer: "Offer", rejected: "Rejected", needs_info: "Needs info", archived: "Archived" };
   const TABS = [["all", "All"], ["todo", "To apply"], ["queued", "Tailoring"], ["applied", "Applied"], ["interviewing", "Interviewing"], ["done", "Closed"]];
   const inTab = (j, t) => t === "all" ? j.status !== "archived"
     : t === "todo" ? j.status === "ready"
-    : t === "queued" ? ["queued", "needs_info"].includes(j.status)
+    : t === "queued" ? ["queued", "generating", "needs_info"].includes(j.status)
     : t === "done" ? ["offer", "rejected", "archived"].includes(j.status)
     : j.status === t;
 
   let jobs = [], companies = [], tab = "all", fileKey = null, editing = null, fullName = "";
+
+  // ---------- generate now ----------
+  // The button calls the generate-now Edge Function, which starts the tailoring run right away.
+  // startingAt: a run was just started and is booting. joinedAt: a run was already working and will pick up our jobs.
+  let genBusy = false, startingAt = 0, joinedAt = 0;
+  const STARTING_MS = 3 * 60 * 1000, JOINED_MS = 15 * 60 * 1000;
+  const GEN_MSG = {
+    not_allowed: "This account can't start runs.",
+    nothing_queued: "Nothing is waiting to be tailored.",
+    running: "A run is already working. It will pick this up too.",
+    starting: "A run is already starting. It will pick this up too.",
+    rate_limited: "Generate now has been used a lot this hour. Try again a little later.",
+    not_configured: "Generate now isn't connected yet: its run key hasn't been added.",
+    bad_token: "Generate now's run key was rejected. It may have been regenerated or removed.",
+    busy: "Claude's hourly run limit was reached. Try again shortly.",
+    paused: "The tailoring task is paused in Claude.",
+    signed_out: "Your sign-in has expired. Reload the page and sign in again.",
+  };
+  const PREF = "aplio.genNow";
+  const getPref = () => { try { return localStorage.getItem(PREF) !== "0"; } catch { return true; } };
+  const setPref = v => { try { localStorage.setItem(PREF, v ? "1" : "0"); } catch {} };
+  const generating = () => jobs.some(j => j.status === "generating");
+  const runBusy = () => genBusy || generating() || Date.now() - startingAt < STARTING_MS || Date.now() - joinedAt < JOINED_MS;
+
+  async function generateNow() {
+    if (genBusy) return;
+    genBusy = true; renderGen(); renderJobs();
+    let res;
+    try {
+      const { data, error } = await sb.functions.invoke("generate-now", { body: {} });
+      res = data;
+      if (error) { try { res = await error.context.json(); } catch { res = { ok: false, detail: error.message }; } }
+    } catch (err) { res = { ok: false, detail: err.message }; }
+    genBusy = false;
+    res = res || { ok: false };
+    if (res.ok) { startingAt = Date.now(); toast("Started. Your resume should be ready in about 5 to 10 minutes."); }
+    else if (res.reason === "running" || res.reason === "starting") { joinedAt = Date.now(); toast(GEN_MSG[res.reason]); }
+    else toast(GEN_MSG[res.reason] || `Couldn't start the run${res.detail ? ` (${res.detail})` : ""}. Try again in a minute.`);
+    renderGen(); renderJobs();
+  }
+  async function loadRuns() {
+    // A run someone started in the last few minutes is still booting: show it as starting.
+    const since = new Date(Date.now() - STARTING_MS).toISOString();
+    const { data } = await sb.from("run_requests").select("requested_at").neq("status", "failed")
+      .gte("requested_at", since).order("requested_at", { ascending: false }).limit(1);
+    if (data && data[0]) startingAt = Math.max(startingAt, new Date(data[0].requested_at).getTime());
+  }
+  function renderGen() {
+    const q = jobs.filter(j => j.status === "queued").length, b = $("b-gen");
+    const busy = runBusy();
+    b.hidden = !q && !(busy && generating());
+    b.disabled = busy;
+    b.innerHTML = genBusy || (busy && !generating() && Date.now() - startingAt < STARTING_MS) ? `<span class="live">Starting</span>`
+      : busy ? `<span class="live">Generating</span>` : `Generate now${q > 1 ? ` · ${q}` : ""}`;
+  }
 
   // ---------- auth ----------
   $("f-auth").addEventListener("submit", async e => {
@@ -279,16 +345,24 @@
     const hello = () => `${fullName ? `Hi ${fullName.split(" ")[0]} · ` : ""}Next tailoring run ${nextRun()}`;
     $("next-run").textContent = hello();
     setInterval(() => $("next-run").textContent = hello(), 60000);
-    await Promise.all([loadJobs(), loadCompanies()]);
+    await Promise.all([loadJobs(), loadCompanies(), loadRuns().catch(() => {})]);
+    renderGen(); renderJobs();
     sb.channel("jobs").on("postgres_changes", { event: "*", schema: "public", table: "jobs" }, () => loadJobs()).subscribe();
+    // Redraw when a starting/working run begins or ends; reload as a fallback while one is going.
+    let lastBusy = runBusy();
+    setInterval(() => { const b = runBusy(); if (b !== lastBusy) { lastBusy = b; renderGen(); renderJobs(); } }, 10000);
+    setInterval(() => { if (runBusy()) loadJobs(); }, 45000);
   }
   sb.auth.onAuthStateChange((_ev, session) => { setTimeout(() => boot(session), 0); });
 
   // ---------- data ----------
+  let jobsSig = "";
   async function loadJobs() {
     const { data, error } = await sb.from("jobs").select("*").order("created_at", { ascending: false });
     if (error) { toast(`Couldn't load jobs: ${error.message}`); return; }
-    jobs = data; renderStats(); renderTabs(); renderJobs();
+    const sig = JSON.stringify(data);
+    if (sig === jobsSig) return; // unchanged: keep the page as it is (open details stay open)
+    jobsSig = sig; jobs = data; renderStats(); renderTabs(); renderJobs(); renderGen();
   }
   async function loadCompanies() {
     const { data, error } = await sb.from("companies").select("*").order("name");
@@ -313,7 +387,7 @@
   // ---------- render ----------
   function renderStats() {
     const n = s => jobs.filter(j => j.status === s).length;
-    const items = [["To apply", n("ready")], ["Tailoring", n("queued") + n("needs_info")], ["Applied", n("applied")], ["Interviewing", n("interviewing")], ["Offers", n("offer")]];
+    const items = [["To apply", n("ready")], ["Tailoring", n("queued") + n("generating") + n("needs_info")], ["Applied", n("applied")], ["Interviewing", n("interviewing")], ["Offers", n("offer")]];
     $("stats").innerHTML = items.map(([l, v]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join("");
   }
   function renderTabs() {
@@ -333,10 +407,18 @@
     const m = Math.max(0, Math.min(100, Number(j.match) || 0));
     let mid = "", act = "", extra = "";
     if (j.status === "queued") {
-      mid = `<div class="note">Resume will be ready after the run ${esc(nextRun())}.${j.retailor ? " (re-tailoring)" : ""}</div>`;
-      act = `<button class="btn" data-edit="${esc(j.id)}">Edit</button>
+      const busy = runBusy();
+      const inRun = generating() || Date.now() - joinedAt < JOINED_MS;
+      mid = busy
+        ? `<div class="note"><span class="live">${inRun && !genBusy ? "The run that's working now will pick this up next." : "Starting the run..."}</span></div>`
+        : `<div class="note">Waiting for the run ${esc(nextRun())}, or generate it now.${j.retailor ? " (re-tailoring)" : ""}</div>`;
+      act = `${busy ? "" : `<button class="btn primary" data-gen>Generate now</button>`}
+             <button class="btn" data-edit="${esc(j.id)}">Edit</button>
              <a class="btn" href="${esc(safeUrl(j.url))}" target="_blank" rel="noopener">Posting &#8599;</a>
              <button class="btn ghost" data-del="${esc(j.id)}">Delete</button>`;
+    } else if (j.status === "generating") {
+      mid = `<div class="note">Generating now. It will show up here when it's ready, usually within 10 minutes.${j.retailor ? " (re-tailoring)" : ""}</div>`;
+      act = `<a class="btn" href="${esc(safeUrl(j.url))}" target="_blank" rel="noopener">Posting &#8599;</a>`;
     } else if (j.status === "needs_info") {
       mid = `<div class="note warn">${esc(j.error || "The run needs the job description.")}</div>`;
       act = `<button class="btn primary" data-edit="${esc(j.id)}">Add description</button>
@@ -364,14 +446,14 @@
       <div class="job-top">
         <div><div class="co">${esc(j.company)}</div><div class="role">${esc(j.role)}${j.job_ref ? ` · ${esc(j.job_ref)}` : ""}</div>
           <div class="meta">Added ${esc(fmtDate(j.created_at))}${j.generated_at ? ` · tailored ${esc(fmtDate(j.generated_at))}` : ""}</div></div>
-        ${["queued", "needs_info"].includes(j.status) ? `<span class="st" style="padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;color:var(--${j.status});background:var(--${j.status}-bg)">${LABEL[j.status]}</span>` : statusSelect(j)}
+        ${["queued", "generating", "needs_info"].includes(j.status) ? `<span class="st${j.status === "generating" ? " live" : ""}" style="padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;color:var(--${j.status});background:var(--${j.status}-bg)">${LABEL[j.status]}</span>` : statusSelect(j)}
       </div>${mid}<div class="job-act">${act}</div>${extra}</article>`;
   }
   function renderJobs() {
     const q = $("q").value.trim().toLowerCase();
     const list = jobs.filter(j => inTab(j, tab)).filter(j => !q || `${j.company} ${j.role}`.toLowerCase().includes(q));
     $("jobs").innerHTML = list.length ? list.map(jobCard).join("")
-      : `<div class="empty">${jobs.length ? "Nothing here." : `No jobs yet. <a href="#" data-open-job>Add your first job</a> and its tailored resume will be ready after the next run.`}</div>`;
+      : `<div class="empty">${jobs.length ? "Nothing here." : `No jobs yet. <a href="#" data-open-job>Add your first job</a> and Aplio will tailor a resume for it.`}</div>`;
   }
   function renderCompanies() {
     $("co-count").textContent = companies.length ? `${companies.length} companies` : "";
@@ -389,9 +471,11 @@
     $("d-job-title").textContent = j ? "Edit job" : "Add a job";
     $("s-job").textContent = j ? "Save and re-queue" : "Add job";
     if (j) for (const k of ["url", "company", "role", "description", "job_ref", "notes"]) f.elements[k].value = j[k] || "";
+    f.elements.gen_now.checked = getPref();
     $("d-job").showModal();
   };
   $("b-add-job").onclick = () => openJob();
+  $("b-gen").onclick = () => generateNow();
   $("b-add-co").onclick = () => { $("f-co").reset(); $("m-co").textContent = ""; $("d-co").showModal(); };
   $("b-profile").onclick = async () => {
     $("m-profile").textContent = "";
@@ -410,15 +494,17 @@
   const clean = fd => Object.fromEntries([...fd.entries()].map(([k, v]) => [k, String(v).trim() || null]));
 
   $("f-job").addEventListener("submit", e => { e.preventDefault(); submit("f-job", "s-job", "m-job", async fd => {
+    const genNow = fd.get("gen_now") === "on"; fd.delete("gen_now"); setPref(genNow);
     const row = clean(fd);
     if (editing) {
       const { error } = await sb.from("jobs").update({ ...row, status: "queued", error: null, retailor: !!editing.pdf_path }).eq("id", editing.id);
-      if (error) throw error; toast("Saved. It will be tailored in the next run.");
+      if (error) throw error; if (!genNow) toast("Saved. It will be tailored in the next run.");
     } else {
       const { error } = await sb.from("jobs").insert(row);
-      if (error) throw error; toast(`Added. Resume ready after the run ${nextRun()}.`);
+      if (error) throw error; if (!genNow) toast(`Added. Resume ready after the run ${nextRun()}.`);
     }
     await loadJobs();
+    if (genNow) generateNow(); // not awaited: the dialog closes now and the button shows progress
   }); });
   $("f-co").addEventListener("submit", e => { e.preventDefault(); submit("f-co", "s-co", "m-co", async fd => {
     const { error } = await sb.from("companies").insert(clean(fd)); if (error) throw error;
@@ -432,10 +518,11 @@
   // ---------- list actions ----------
   $("q").addEventListener("input", renderJobs);
   document.addEventListener("click", async e => {
-    const t = e.target.closest("[data-tab],[data-edit],[data-del],[data-retailor],[data-dl],[data-view],[data-del-co],[data-open-job],[data-open-co]");
+    const t = e.target.closest("[data-tab],[data-gen],[data-edit],[data-del],[data-retailor],[data-dl],[data-view],[data-del-co],[data-open-job],[data-open-co]");
     if (!t) return;
     const d = t.dataset;
     if (d.tab) { tab = d.tab; renderTabs(); renderJobs(); return; }
+    if ("gen" in d) { generateNow(); return; }
     if ("openJob" in d) { e.preventDefault(); openJob(); return; }
     if ("openCo" in d) { e.preventDefault(); $("b-add-co").click(); return; }
     const j = jobs.find(x => x.id === (d.edit || d.del || d.retailor || d.dl || d.view));
@@ -447,7 +534,7 @@
     }
     if (d.retailor) {
       const { error } = await sb.from("jobs").update({ status: "queued", retailor: true }).eq("id", j.id);
-      if (error) return toast(error.message); toast(`Will re-tailor in the run ${nextRun()}.`); return loadJobs();
+      if (error) return toast(error.message); toast("Queued for re-tailoring. Tap Generate now to do it right away."); return loadJobs();
     }
     if (d.dl || d.view) {
       const w = d.view ? window.open("", "_blank") : null;
