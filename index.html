@@ -53,11 +53,28 @@
   .live::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-right: 7px; vertical-align: 1px; animation: blink 1.4s ease-in-out infinite; }
   @keyframes blink { 50% { opacity: .2; } }
   @media (prefers-reduced-motion: reduce) { .live::before { animation: none; } }
-  .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 22px; }
+  .stats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-bottom: 22px; }
   @media (max-width: 640px) { .stats { grid-template-columns: repeat(3, 1fr); } }
   .stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
   .stat b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
   .stat span { color: var(--muted); font-size: 12px; }
+  .stat.warn b { color: var(--needs_info); }
+  .trackline { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 13px; color: var(--muted); }
+  .trackline b { color: var(--ink); font-weight: 600; }
+  .due { color: var(--needs_info) !important; font-weight: 600; }
+  .note .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+  .note .row .btns { display: flex; flex-wrap: wrap; gap: 6px; }
+  .note .btn { padding: 5px 10px; font-size: 13px; }
+  .imp { display: flex; gap: 8px; }
+  .imp input { flex: 1; min-width: 0; }
+  .fetchmsg { margin: -4px 0 0; font-size: 13px; color: var(--muted); }
+  .fetchmsg.bad { color: var(--needs_info); }
+  .fetchmsg.good { color: var(--ready); }
+  ol.timeline { margin: 0; padding-left: 18px; font-size: 14px; }
+  ol.timeline li { margin: 2px 0; }
+  .banner { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 9; background: var(--card); border: 1px solid var(--line);
+            border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.18); padding: 10px 12px 10px 16px; display: flex; gap: 10px; align-items: center;
+            flex-wrap: wrap; justify-content: center; max-width: 94vw; font-size: 14px; }
   .bar-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
   .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
   .tab { border: 0; background: transparent; padding: 6px 12px; border-radius: 999px; color: var(--muted); font: 500 14px inherit; font-family: inherit; cursor: pointer; }
@@ -180,7 +197,7 @@
     <div class="grid" id="companies"></div>
   </section>
 
-  <footer><span>Resumes are tailored at 8:37 AM and 5:37 PM IST, or right away with Generate now.</span><button class="btn ghost" data-signout>Sign out</button></footer>
+  <footer><span>Resumes are tailored at 8:37 AM and 5:37 PM IST, or right away with Generate now.</span><span><button class="btn ghost" id="b-export">Export CSV</button><button class="btn ghost" data-signout>Sign out</button></span></footer>
 </div>
 
 <!-- Job dialog (add / edit) -->
@@ -188,17 +205,25 @@
   <form id="f-job">
     <div class="dh"><h3 id="d-job-title">Add a job</h3><button type="button" class="x" data-close aria-label="Close">&times;</button></div>
     <div class="db">
-      <label class="f">Job link <input name="url" type="url" required placeholder="https://..."></label>
+      <label class="f">Job link <span class="h">Paste a LinkedIn or career-site link and the details fill in by themselves.</span>
+        <span class="imp"><input name="url" type="url" required placeholder="https://www.linkedin.com/jobs/view/..."><button type="button" class="btn" id="b-fetch">Fetch details</button></span></label>
+      <p class="fetchmsg" id="m-fetch" hidden></p>
       <div class="row2">
         <label class="f">Company <input name="company" required placeholder="Amazon"></label>
         <label class="f">Role <input name="role" required placeholder="Software Development Engineer II"></label>
       </div>
+      <div class="row2">
+        <label class="f">Location <span class="h">optional</span><input name="location" placeholder="Bengaluru"></label>
+        <label class="f">Experience asked <span class="h">optional</span><input name="experience" placeholder="3+ years"></label>
+      </div>
+      <input type="hidden" name="source">
       <label class="f">Job description <span class="h">Paste the full posting. Leave empty to have the run read the link.</span><textarea name="description"></textarea></label>
       <div class="row2">
         <label class="f">Job ID <span class="h">optional</span><input name="job_ref"></label>
         <label class="f">Notes <span class="h">optional, steers emphasis</span><input name="notes" placeholder="e.g. lead with GenAI work"></label>
       </div>
       <label class="chk"><input type="checkbox" name="gen_now" checked> <span>Generate right away <span class="h">instead of waiting for the next run</span></span></label>
+      <label class="chk" id="l-applied"><input type="checkbox" name="already_applied"> <span>I've already applied <span class="h">track it without tailoring a resume</span></span></label>
     </div>
     <div class="df"><span class="msg" id="m-job"></span><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" id="s-job">Add job</button></div>
   </form>
@@ -229,6 +254,24 @@
   </form>
 </dialog>
 
+<!-- Track dialog: status, dates, private notes, history -->
+<dialog id="d-track">
+  <form id="f-track">
+    <div class="dh"><h3 id="d-track-title">Application</h3><button type="button" class="x" data-close aria-label="Close">&times;</button></div>
+    <div class="db">
+      <div class="row2">
+        <label class="f">Status <select class="field" name="status"></select></label>
+        <label class="f">Applied on <input type="date" name="applied_on"></label>
+      </div>
+      <label class="f">Follow up on <span class="h">Aplio reminds you on this day. Marking a job applied sets it a week out.</span><input type="date" name="follow_up_on"></label>
+      <label class="f">My notes <span class="h">recruiter, referral, interview dates. Private: not used for tailoring.</span><textarea name="my_notes" style="min-height:110px"></textarea></label>
+      <div><b style="font-size:13px">History</b><ol class="timeline" id="timeline"></ol></div>
+    </div>
+    <div class="df"><span class="msg" id="m-track"></span><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" id="s-track">Save</button></div>
+  </form>
+</dialog>
+
+<div class="banner" id="banner" hidden></div>
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -242,6 +285,12 @@
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const safeUrl = u => /^https?:\/\//i.test(u || "") ? u : "#";
   const fmtDate = d => d ? new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "";
+  // Local calendar dates as YYYY-MM-DD (follow_up_on is a plain date).
+  const ymd = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const fromYmd = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+  const fmtDay = s => s ? fromYmd(s).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "";
+  const daysFrom = s => Math.round((fromYmd(ymd()) - fromYmd(s)) / 864e5); // days since local date s
+  const ago = n => n <= 0 ? "today" : n === 1 ? "yesterday" : n < 14 ? `${n} days ago` : n < 60 ? `${Math.round(n / 7)} weeks ago` : `${Math.round(n / 30)} months ago`;
   const toast = m => { const t = $("toast"); t.textContent = m; t.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("on"), 3200); };
   const show = id => ["v-auth", "v-denied", "v-app"].forEach(v => $(v).hidden = v !== id);
 
@@ -259,9 +308,12 @@
 
   const STATUS = ["queued", "generating", "ready", "applied", "interviewing", "offer", "rejected", "needs_info", "archived"];
   const LABEL = { queued: "Waiting", generating: "Generating", ready: "Ready to apply", applied: "Applied", interviewing: "Interviewing", offer: "Offer", rejected: "Rejected", needs_info: "Needs info", archived: "Archived" };
-  const TABS = [["all", "All"], ["todo", "To apply"], ["queued", "Tailoring"], ["applied", "Applied"], ["interviewing", "Interviewing"], ["done", "Closed"]];
+  const TABS = [["all", "All"], ["todo", "To apply"], ["queued", "Tailoring"], ["applied", "Applied"], ["follow", "Follow up"], ["interviewing", "Interviewing"], ["done", "Closed"]];
+  const TRACKED = ["applied", "interviewing", "offer", "rejected"];
+  const followDue = j => ["applied", "interviewing"].includes(j.status) && !!j.follow_up_on && j.follow_up_on <= ymd();
   const inTab = (j, t) => t === "all" ? j.status !== "archived"
     : t === "todo" ? j.status === "ready"
+    : t === "follow" ? followDue(j)
     : t === "queued" ? ["queued", "generating", "needs_info"].includes(j.status)
     : t === "done" ? ["offer", "rejected", "archived"].includes(j.status)
     : j.status === t;
@@ -387,8 +439,10 @@
   // ---------- render ----------
   function renderStats() {
     const n = s => jobs.filter(j => j.status === s).length;
-    const items = [["To apply", n("ready")], ["Tailoring", n("queued") + n("generating") + n("needs_info")], ["Applied", n("applied")], ["Interviewing", n("interviewing")], ["Offers", n("offer")]];
-    $("stats").innerHTML = items.map(([l, v]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join("");
+    const due = jobs.filter(followDue).length;
+    const items = [["To apply", n("ready")], ["Tailoring", n("queued") + n("generating") + n("needs_info")], ["Applied", n("applied")],
+      ["Follow-ups due", due, due ? "warn" : ""], ["Interviewing", n("interviewing")], ["Offers", n("offer")]];
+    $("stats").innerHTML = items.map(([l, v, c]) => `<div class="stat ${c || ""}"><b>${v}</b><span>${l}</span></div>`).join("");
   }
   function renderTabs() {
     $("tabs").innerHTML = TABS.map(([k, l]) => {
@@ -401,6 +455,24 @@
     if (!opts.includes(j.status)) opts.unshift(j.status);
     return `<select class="st" data-id="${esc(j.id)}" aria-label="Status" style="color:var(--${j.status});background:var(--${j.status}-bg)">${
       opts.map(o => `<option value="${o}"${o === j.status ? " selected" : ""}>${LABEL[o]}</option>`).join("")}</select>`;
+  }
+  // Applied date, follow-up reminder and private notes for a job someone is tracking.
+  function trackLine(j) {
+    const bits = [];
+    if (TRACKED.includes(j.status)) {
+      if (j.applied_at) { const d = ymd(new Date(j.applied_at)); bits.push(`<span>Applied <b>${esc(fmtDay(d))}</b> (${esc(ago(daysFrom(d)))})</span>`); }
+      else bits.push(`<span>Applied, date not set · <a href="#" data-track="${esc(j.id)}">set it</a></span>`);
+      if (j.status_changed_at && j.status !== "applied") bits.push(`<span>${esc(LABEL[j.status])} since <b>${esc(fmtDate(j.status_changed_at))}</b></span>`);
+      if (j.follow_up_on && !followDue(j) && ["applied", "interviewing"].includes(j.status)) bits.push(`<span>Follow up ${esc(fmtDay(j.follow_up_on))}</span>`);
+    }
+    let html = bits.length ? `<div class="trackline">${bits.join("")}</div>` : "";
+    if (followDue(j)) {
+      const late = daysFrom(j.follow_up_on);
+      html += `<div class="note warn"><div class="row"><span>Follow-up ${late ? `was due ${esc(fmtDay(j.follow_up_on))}` : "due today"}. A short note to the recruiter keeps you on their list.</span>
+        <span class="btns"><button class="btn" data-fu-bump="${esc(j.id)}">Done, remind me in a week</button><button class="btn ghost" data-fu-clear="${esc(j.id)}">Stop reminders</button></span></div></div>`;
+    }
+    if (j.my_notes) html += `<div class="note" style="white-space:pre-wrap">${esc(j.my_notes)}</div>`;
+    return html;
   }
   function jobCard(j) {
     const done = !!j.pdf_path;
@@ -430,11 +502,15 @@
           ${(j.gaps || []).length ? `<div class="chips"><span class="lbl">Gaps</span>${j.gaps.map(g => `<span class="chip">${esc(g)}</span>`).join("")}</div>` : ""}
         </div>`;
       }
-      act = `${done ? `<button class="btn primary" data-dl="${esc(j.id)}">Download resume</button>
-                       <button class="btn" data-view="${esc(j.id)}">Preview</button>` : ""}
-             <a class="btn${done ? "" : " primary"}" href="${esc(safeUrl(j.url))}" target="_blank" rel="noopener">Apply &#8599;</a>
-             <button class="btn ghost" data-retailor="${esc(j.id)}">Re-tailor</button>
+      const ready = j.status === "ready";
+      act = `${done && ready ? `<button class="btn primary" data-dl="${esc(j.id)}">Download resume</button>` : ""}
+             <a class="btn${done || !ready ? "" : " primary"}" href="${esc(safeUrl(j.url))}" target="_blank" rel="noopener" ${ready ? `data-apply="${esc(j.id)}"` : ""}>${ready ? "Apply" : "Posting"} &#8599;</a>
+             ${ready ? `<button class="btn accent" data-mark-applied="${esc(j.id)}">Mark applied</button>` : ""}
+             ${done ? `${ready ? "" : `<button class="btn" data-dl="${esc(j.id)}">Resume</button>`}<button class="btn" data-view="${esc(j.id)}">Preview</button>` : ""}
+             <button class="btn ghost" data-track="${esc(j.id)}">${TRACKED.includes(j.status) ? "Track" : "Notes"}</button>
+             ${ready ? `<button class="btn ghost" data-retailor="${esc(j.id)}">Re-tailor</button>` : ""}
              <button class="btn ghost" data-del="${esc(j.id)}">Delete</button>`;
+      mid = trackLine(j) + mid;
       const prep = j.prep || [];
       if (prep.length || j.report_md) {
         extra = `<details class="more"><summary>Interview prep${prep.length ? ` (${prep.length})` : ""} and notes</summary>
@@ -445,13 +521,15 @@
     return `<article class="job">
       <div class="job-top">
         <div><div class="co">${esc(j.company)}</div><div class="role">${esc(j.role)}${j.job_ref ? ` · ${esc(j.job_ref)}` : ""}</div>
-          <div class="meta">Added ${esc(fmtDate(j.created_at))}${j.generated_at ? ` · tailored ${esc(fmtDate(j.generated_at))}` : ""}</div></div>
+          <div class="meta">${[`Added ${fmtDate(j.created_at)}`, j.location, j.experience && `asks ${j.experience}`, j.generated_at && `tailored ${fmtDate(j.generated_at)}`].filter(Boolean).map(esc).join(" · ")}</div></div>
         ${["queued", "generating", "needs_info"].includes(j.status) ? `<span class="st${j.status === "generating" ? " live" : ""}" style="padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;color:var(--${j.status});background:var(--${j.status}-bg)">${LABEL[j.status]}</span>` : statusSelect(j)}
       </div>${mid}<div class="job-act">${act}</div>${extra}</article>`;
   }
   function renderJobs() {
     const q = $("q").value.trim().toLowerCase();
-    const list = jobs.filter(j => inTab(j, tab)).filter(j => !q || `${j.company} ${j.role}`.toLowerCase().includes(q));
+    const list = jobs.filter(j => inTab(j, tab)).filter(j => !q || `${j.company} ${j.role} ${j.location || ""} ${j.my_notes || ""}`.toLowerCase().includes(q));
+    if (tab === "follow") list.sort((a, b) => a.follow_up_on.localeCompare(b.follow_up_on));
+    if (tab === "applied") list.sort((a, b) => (b.applied_at || "").localeCompare(a.applied_at || ""));
     $("jobs").innerHTML = list.length ? list.map(jobCard).join("")
       : `<div class="empty">${jobs.length ? "Nothing here." : `No jobs yet. <a href="#" data-open-job>Add your first job</a> and Aplio will tailor a resume for it.`}</div>`;
   }
@@ -470,10 +548,79 @@
     editing = j; const f = $("f-job"); f.reset(); $("m-job").textContent = "";
     $("d-job-title").textContent = j ? "Edit job" : "Add a job";
     $("s-job").textContent = j ? "Save and re-queue" : "Add job";
-    if (j) for (const k of ["url", "company", "role", "description", "job_ref", "notes"]) f.elements[k].value = j[k] || "";
+    if (j) for (const k of ["url", "company", "role", "description", "job_ref", "notes", "location", "experience", "source"]) f.elements[k].value = j[k] || "";
     f.elements.gen_now.checked = getPref();
+    $("l-applied").hidden = !!j;
+    autofilled = new Set(); lastFetched = ""; fetchMsg("");
     $("d-job").showModal();
   };
+
+  // ---------- import from link ----------
+  // The import-job Edge Function reads the posting (LinkedIn's public job view, Greenhouse, Lever,
+  // Ashby, Workday, Oracle, SmartRecruiters, or any page with job data) and returns its details.
+  let autofilled = new Set(), lastFetched = "", fetching = false;
+  const FETCH_MSG = {
+    blocked: "The site didn't share this posting. Paste the description below, or add it as is and the run will try the link.",
+    not_found: "That posting wasn't found. It may have closed.",
+    bad_url: null, // the function's own message says what's wrong with the link
+    no_details: "That page doesn't include the job details. Paste the description below.",
+    signed_out: "Your sign-in has expired. Reload the page and sign in again.",
+  };
+  const SOURCE = { linkedin: "LinkedIn", greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", workday: "Workday", oracle: "the career site", smartrecruiters: "SmartRecruiters" };
+  function fetchMsg(text, kind = "") { const m = $("m-fetch"); m.hidden = !text; m.textContent = text; m.className = `fetchmsg ${kind}`; }
+  // Same posting = same link (ignoring tracking parameters) or same LinkedIn job / job ID.
+  function normUrl(u) {
+    try {
+      const x = new URL(u); const keep = ["currentJobId", "jobId", "gh_jid", "jobSeqNo"];
+      const q = keep.filter(k => x.searchParams.get(k)).map(k => `${k}=${x.searchParams.get(k)}`).join("&");
+      const li = /linkedin\.com$/.test(x.hostname) && ((x.pathname.match(/\/jobs\/view\/(?:[^/]*-)?(\d{6,})/) || [])[1] || x.searchParams.get("currentJobId"));
+      return li ? `linkedin:${li}` : `${x.hostname.replace(/^www\./, "")}${x.pathname.replace(/\/+$/, "")}${q ? "?" + q : ""}`.toLowerCase();
+    } catch { return String(u || "").trim().toLowerCase(); }
+  }
+  function findDuplicate(url, ref) {
+    const n = url ? normUrl(url) : "";
+    return jobs.find(j => j !== editing && ((n && normUrl(j.url) === n) || (ref && j.job_ref && j.job_ref === ref)));
+  }
+  function dupMsg(d) { return d ? `You already have this one: ${d.company}, ${d.role} (${LABEL[d.status].toLowerCase()}).` : ""; }
+  async function fetchDetails() {
+    const f = $("f-job"), url = f.elements.url.value.trim();
+    if (!url || fetching) return;
+    if (!/^https?:\/\//i.test(url)) { fetchMsg("Paste the full link, starting with https://", "bad"); return; }
+    const dup = findDuplicate(url);
+    fetching = true; lastFetched = url; $("b-fetch").disabled = true; fetchMsg("Reading the posting...");
+    let res;
+    try {
+      const { data, error } = await sb.functions.invoke("import-job", { body: { url } });
+      res = data;
+      if (error) { try { res = await error.context.json(); } catch { res = { ok: false, reason: "unavailable", detail: error.message }; } }
+    } catch (err) { res = { ok: false, reason: "unavailable", detail: err.message }; }
+    fetching = false; $("b-fetch").disabled = false;
+    if (f.elements.url.value.trim() !== url) return; // the link changed while we read it
+    if (!res || !res.ok) {
+      const why = res && (res.reason in FETCH_MSG ? FETCH_MSG[res.reason] || res.detail : res.reason === "unavailable" ? "Fetching isn't available right now. Fill in the details below." : res.detail);
+      fetchMsg([dupMsg(dup), why || "Couldn't read that posting. Fill in the details below."].filter(Boolean).join(" "), "bad");
+      return;
+    }
+    const job = res.job, filled = [];
+    for (const k of ["company", "role", "job_ref", "location", "experience", "description", "source"]) {
+      const el = f.elements[k], v = job[k];
+      if (!v || !el) continue;
+      if (!el.value.trim() || autofilled.has(k)) { el.value = v; autofilled.add(k); if (k !== "source") filled.push(k); }
+    }
+    if (job.url && /linkedin\.com/.test(job.url)) f.elements.url.value = job.url; // short, clean LinkedIn link
+    const d = dup || findDuplicate(f.elements.url.value, job.job_ref);
+    const src = SOURCE[job.source] || job.source;
+    const ok = filled.length ? `Filled from ${src}${job.description ? "" : ", but without the description: paste it below, or the run will try the link"}. Check the details, then add it.` : "Nothing new to fill in.";
+    fetchMsg([dupMsg(d), ok].filter(Boolean).join(" "), d || !job.description ? "bad" : "good");
+  }
+  $("b-fetch").onclick = fetchDetails;
+  $("f-job").elements.url.addEventListener("paste", () => setTimeout(() => { if (!editing) fetchDetails(); }, 0));
+  $("f-job").elements.url.addEventListener("change", e => {
+    const v = e.target.value.trim();
+    if (!editing && v && v !== lastFetched && !$("f-job").elements.company.value.trim()) fetchDetails();
+    else { const d = findDuplicate(v); if (d) fetchMsg(dupMsg(d), "bad"); }
+  });
+  for (const k of ["company", "role", "job_ref", "location", "experience", "description"]) $("f-job").elements[k].addEventListener("input", () => autofilled.delete(k));
   $("b-add-job").onclick = () => openJob();
   $("b-gen").onclick = () => generateNow();
   $("b-add-co").onclick = () => { $("f-co").reset(); $("m-co").textContent = ""; $("d-co").showModal(); };
@@ -494,8 +641,14 @@
   const clean = fd => Object.fromEntries([...fd.entries()].map(([k, v]) => [k, String(v).trim() || null]));
 
   $("f-job").addEventListener("submit", e => { e.preventDefault(); submit("f-job", "s-job", "m-job", async fd => {
-    const genNow = fd.get("gen_now") === "on"; fd.delete("gen_now"); setPref(genNow);
+    const applied = fd.get("already_applied") === "on"; fd.delete("already_applied");
+    let genNow = fd.get("gen_now") === "on"; fd.delete("gen_now"); setPref(genNow);
     const row = clean(fd);
+    if (applied && !editing) {
+      const { error } = await sb.from("jobs").insert({ ...row, status: "applied" });
+      if (error) throw error; toast("Added to Applied. You'll get a follow-up reminder in a week.");
+      await loadJobs(); return;
+    }
     if (editing) {
       const { error } = await sb.from("jobs").update({ ...row, status: "queued", error: null, retailor: !!editing.pdf_path }).eq("id", editing.id);
       if (error) throw error; if (!genNow) toast("Saved. It will be tailored in the next run.");
@@ -515,18 +668,89 @@
     if (error) throw error; toast("Profile saved.");
   }); });
 
+  // ---------- track dialog ----------
+  let tracking = null;
+  async function openTrack(j) {
+    tracking = j; const f = $("f-track"); f.reset(); $("m-track").textContent = "";
+    $("d-track-title").textContent = `${j.company} · ${j.role}`;
+    const opts = ["ready", "applied", "interviewing", "offer", "rejected", "archived"];
+    if (!opts.includes(j.status)) opts.unshift(j.status);
+    f.elements.status.innerHTML = opts.map(o => `<option value="${o}"${o === j.status ? " selected" : ""}>${LABEL[o]}</option>`).join("");
+    f.elements.status.disabled = ["queued", "generating"].includes(j.status);
+    f.elements.applied_on.value = j.applied_at ? ymd(new Date(j.applied_at)) : "";
+    f.elements.follow_up_on.value = j.follow_up_on || "";
+    f.elements.my_notes.value = j.my_notes || "";
+    $("timeline").innerHTML = `<li class="meta">Loading...</li>`;
+    $("d-track").showModal();
+    const { data } = await sb.from("job_events").select("status, at").eq("job_id", j.id).order("at");
+    const rows = [`<li>Added ${esc(fmtDate(j.created_at))}</li>`, ...(data || []).map(e => `<li>${esc(LABEL[e.status] || e.status)} ${esc(fmtDate(e.at))}</li>`)];
+    $("timeline").innerHTML = rows.join("");
+  }
+  $("f-track").addEventListener("submit", e => { e.preventDefault(); submit("f-track", "s-track", "m-track", async fd => {
+    const j = tracking, upd = { my_notes: String(fd.get("my_notes") || "").trim() || null, follow_up_on: fd.get("follow_up_on") || null };
+    const st = fd.get("status"); if (st && st !== j.status) upd.status = st;
+    const on = fd.get("applied_on"), was = j.applied_at ? ymd(new Date(j.applied_at)) : "";
+    if (on !== was) upd.applied_at = on ? new Date(`${on}T12:00:00`).toISOString() : null;
+    const { error } = await sb.from("jobs").update(upd).eq("id", j.id);
+    if (error) throw error; toast("Saved."); await loadJobs();
+  }); });
+
+  // ---------- mark applied ----------
+  // Marking applied stamps today's date and a follow-up reminder a week out (done by the database).
+  async function markApplied(j) {
+    const { error } = await sb.from("jobs").update({ status: "applied" }).eq("id", j.id);
+    if (error) return toast(error.message);
+    await loadJobs();
+    const n = jobs.find(x => x.id === j.id);
+    toast(n && n.follow_up_on ? `Marked applied. Follow-up reminder on ${fmtDay(n.follow_up_on)}.` : "Marked applied.");
+  }
+  // After someone opens Apply and comes back to this tab, ask whether they applied.
+  let pendingApply = null;
+  function askApplied() {
+    if (!pendingApply || document.visibilityState !== "visible" || Date.now() - pendingApply.at < 4000) return;
+    const j = jobs.find(x => x.id === pendingApply.id); pendingApply = null;
+    if (!j || j.status !== "ready") return;
+    const b = $("banner");
+    b.innerHTML = `<span>Did you apply to <b>${esc(j.company)}</b>?</span><button class="btn primary" data-banner-yes="${esc(j.id)}">Yes, mark applied</button><button class="btn ghost" data-banner-no>Not yet</button>`;
+    b.hidden = false; clearTimeout(askApplied.t); askApplied.t = setTimeout(() => b.hidden = true, 60000);
+  }
+  document.addEventListener("visibilitychange", askApplied);
+  window.addEventListener("focus", askApplied);
+
+  // ---------- export ----------
+  $("b-export").onclick = () => {
+    const cols = ["company", "role", "status", "applied_at", "follow_up_on", "location", "experience", "match", "job_ref", "url", "my_notes", "created_at"];
+    const cell = v => { const t = Array.isArray(v) ? v.join("; ") : v == null ? "" : String(v); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+    const csv = [cols.join(","), ...jobs.map(j => cols.map(c => cell(j[c])).join(","))].join("\n");
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    a.download = `aplio-jobs-${ymd()}.csv`; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  };
+
   // ---------- list actions ----------
   $("q").addEventListener("input", renderJobs);
   document.addEventListener("click", async e => {
-    const t = e.target.closest("[data-tab],[data-gen],[data-edit],[data-del],[data-retailor],[data-dl],[data-view],[data-del-co],[data-open-job],[data-open-co]");
+    const t = e.target.closest("[data-tab],[data-gen],[data-edit],[data-del],[data-retailor],[data-dl],[data-view],[data-del-co],[data-open-job],[data-open-co],[data-apply],[data-mark-applied],[data-track],[data-fu-bump],[data-fu-clear],[data-banner-yes],[data-banner-no]");
     if (!t) return;
     const d = t.dataset;
+    if (d.apply) { pendingApply = { id: d.apply, at: Date.now() }; return; } // the link opens as usual
+    if ("bannerNo" in d) { $("banner").hidden = true; return; }
+    if (d.bannerYes) { $("banner").hidden = true; const bj = jobs.find(x => x.id === d.bannerYes); if (bj) markApplied(bj); return; }
     if (d.tab) { tab = d.tab; renderTabs(); renderJobs(); return; }
     if ("gen" in d) { generateNow(); return; }
     if ("openJob" in d) { e.preventDefault(); openJob(); return; }
     if ("openCo" in d) { e.preventDefault(); $("b-add-co").click(); return; }
-    const j = jobs.find(x => x.id === (d.edit || d.del || d.retailor || d.dl || d.view));
+    const j = jobs.find(x => x.id === (d.edit || d.del || d.retailor || d.dl || d.view || d.markApplied || d.track || d.fuBump || d.fuClear));
+    if (!j && !d.delCo) return;
     if (d.edit) return openJob(j);
+    if (d.markApplied) return markApplied(j);
+    if (d.track) { e.preventDefault(); return openTrack(j); }
+    if (d.fuBump || d.fuClear) {
+      const next = d.fuBump ? ymd(new Date(Date.now() + 7 * 864e5)) : null;
+      const { error } = await sb.from("jobs").update({ follow_up_on: next }).eq("id", j.id);
+      if (error) return toast(error.message);
+      toast(next ? `Next reminder on ${fmtDay(next)}.` : "No more reminders for this one."); return loadJobs();
+    }
     if (d.del) {
       if (!confirm(`Delete ${j.company} - ${j.role}?`)) return;
       const { error } = await sb.from("jobs").delete().eq("id", j.id);
@@ -565,7 +789,7 @@
     const j = jobs.find(x => x.id === s.dataset.id);
     const { error } = await sb.from("jobs").update({ status: s.value }).eq("id", j.id);
     if (error) { toast(error.message); return loadJobs(); }
-    j.status = s.value; renderStats(); renderTabs(); renderJobs(); toast(`Marked ${LABEL[s.value].toLowerCase()}.`);
+    toast(`Marked ${LABEL[s.value].toLowerCase()}.`); await loadJobs();
   });
 })();
 </script>
