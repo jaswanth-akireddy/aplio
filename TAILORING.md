@@ -29,6 +29,9 @@ claimed in step 1. A claim is a single `update`, so two runs never take the same
 - Never write personal data (resume text, job descriptions) to the repo unencrypted.
   Only `files/<id>.pdf.enc` and `files/<id>.tex.enc` go in the repo.
 - Never change the `docs` rows (the owner edits those on the dashboard).
+- Never read or use `my_notes` (the owner's private notes), and never change the application
+  tracking columns (`applied_at`, `follow_up_on`, `status_changed_at`, `my_notes`). `location` and
+  `experience`, when filled from the posting, are plain facts you may use.
 
 ## 1. Claim work
 ```sql
